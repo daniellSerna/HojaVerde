@@ -111,7 +111,7 @@ Para generar un APK de preview que use la API NestJS en la red local, conecta
 el equipo y el teléfono a la misma red Wi-Fi y ejecuta desde la raíz:
 
 ```powershell
-.\apps\mobile\start-lan.ps1 -BuildApk
+npm.cmd run mobile:start -- -BuildApk
 ```
 
 El script detecta la IPv4 privada activa, comprueba
