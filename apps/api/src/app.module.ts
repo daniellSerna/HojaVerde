@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { ConfigModule } from '@nestjs/config';
 import { createObserveModule } from '@nestjs/observe';
 import { AppController } from './app.controller.js';
 import { AppService } from './app.service.js';
@@ -7,11 +8,18 @@ import { MenuModule } from './menu/menu.module.js';
 import { OrdersModule } from './orders/orders.module.js';
 import { KitchenModule } from './kitchen/kitchen.module.js';
 import { TablesModule } from './tables/tables.module.js';
+import { DatabaseModule } from './database/database.module.js';
+import { getDataMode } from './database/data-mode.js';
+import { StaffModule } from './staff/staff.module.js';
+import { BusinessModule } from './business/business.module.js';
 
 export const { ObserveModule, ObserveInstrument } = createObserveModule();
+const dataMode = getDataMode();
 
 @Module({
   imports: [
+    ConfigModule.forRoot({ isGlobal: true }),
+    ...(dataMode === 'postgres' ? [DatabaseModule] : []),
     // Distributed tracing, auto-correlated logs, request/job metrics, error
     // telemetry, alarms, and more — out of the box. Sign up at https://observe.nestjs.com,
     // then run `npx @nestjs/observe link` to write your key pair into .env.
@@ -21,6 +29,8 @@ export const { ObserveModule, ObserveInstrument } = createObserveModule();
       serviceId: 'api',
     }),
     AuthModule,
+    StaffModule,
+    BusinessModule,
     MenuModule,
     OrdersModule,
     KitchenModule,

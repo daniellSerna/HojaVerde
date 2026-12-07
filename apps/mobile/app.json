@@ -1,25 +1,43 @@
 {
   "expo": {
     "name": "HojaVerde",
-    "slug": "hoja-verde",
+    "slug": "johandaniell",
     "version": "1.0.0",
     "orientation": "portrait",
-    "icon": "./assets/icon.png",
+    "icon": "./assets/hojaverde-app-icon.png",
     "userInterfaceStyle": "light",
+    "plugins": [
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/hojaverde-logo.png",
+          "imageWidth": 150,
+          "resizeMode": "contain",
+          "backgroundColor": "#10271C"
+        }
+      ]
+    ],
     "ios": {
       "supportsTablet": true
     },
     "android": {
+      "package": "com.hojaverde.mobile",
+      "versionCode": 1,
       "adaptiveIcon": {
-        "backgroundColor": "#E6F4FE",
-        "foregroundImage": "./assets/android-icon-foreground.png",
-        "backgroundImage": "./assets/android-icon-background.png",
-        "monochromeImage": "./assets/android-icon-monochrome.png"
+        "backgroundColor": "#10271C",
+        "foregroundImage": "./assets/hojaverde-adaptive-icon.png",
+        "monochromeImage": "./assets/hojaverde-adaptive-icon.png"
       },
       "predictiveBackGestureEnabled": false
     },
     "web": {
       "favicon": "./assets/favicon.png"
-    }
+    },
+    "extra": {
+      "eas": {
+        "projectId": "82574bc4-22f0-456e-94ca-40be87ad4a81"
+      }
+    },
+    "owner": "proyectosjohandaniell"
   }
 }

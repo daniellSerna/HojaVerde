@@ -7,18 +7,194 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
+enum StaffRole {
+  waiter
+  cook
+  manager
+
+  @@map("staff_role")
+}
+
+enum OrderStatus {
+  draft
+  submitted
+  in_progress
+  ready
+  served
+  closed
+  cancelled
+
+  @@map("order_status")
+}
+
+enum OrderItemStatus {
+  pending
+  accepted
+  preparing
+  ready
+  served
+  cancelled
+
+  @@map("order_item_status")
+}
+
+model MenuCategory {
+  id        String           @id @default(uuid()) @db.Uuid
+  name      String           @unique @db.VarChar(120)
+  sortOrder Int              @default(0) @map("sort_order")
+  active    Boolean          @default(true)
+  items     WeeklyMenuItem[]
+
+  @@index([active, sortOrder])
+  @@map("menu_categories")
+}
+
 model WeeklyMenuItem {
-  id          String    @id @default(uuid()) @db.Uuid
-  name        String    @db.VarChar(120)
-  cost        Decimal?  @db.Decimal(12, 2)
-  price       Decimal   @db.Decimal(12, 2)
+  id          String        @id @default(uuid()) @db.Uuid
+  name        String        @db.VarChar(120)
+  cost        Decimal?      @db.Decimal(12, 2)
+  price       Decimal       @db.Decimal(12, 2)
   description String
-  available   Boolean   @default(false)
-  date        DateTime  @db.Date
-  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt   DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
-  deletedAt   DateTime? @map("deleted_at") @db.Timestamptz(6)
+  available   Boolean       @default(false)
+  date        DateTime      @db.Date
+  categoryId  String?       @map("category_id") @db.Uuid
+  imageUrl    String?       @map("image_url")
+  createdAt   DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime      @updatedAt @map("updated_at") @db.Timestamptz(6)
+  deletedAt   DateTime?     @map("deleted_at") @db.Timestamptz(6)
+  category    MenuCategory? @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  orderItems  OrderItem[]
 
   @@index([date, available])
+  @@index([categoryId])
   @@map("weekly_menu_items")
+}
+
+model BusinessSettings {
+  id             Int      @id @default(1) @db.SmallInt
+  name           String?  @db.VarChar(200)
+  welcomeMessage String?  @map("welcome_message")
+  history        String?
+  philosophy     String?
+  address        String?
+  locationUrl    String?  @map("location_url")
+  openingHours   Json?    @map("opening_hours")
+  phone          String?
+  email          String?
+  instagramUrl   String?  @map("instagram_url")
+  facebookUrl    String?  @map("facebook_url")
+  tiktokUrl      String?  @map("tiktok_url")
+  whatsappPhone  String?  @map("whatsapp_phone")
+  whatsappUrl    String?  @map("whatsapp_url")
+  updatedAt      DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@map("business_settings")
+}
+
+model Staff {
+  id           String       @id @default(uuid()) @db.Uuid
+  username     String       @unique @db.VarChar(80)
+  passwordHash String       @map("password_hash")
+  displayName  String       @map("display_name")
+  active       Boolean      @default(true)
+  role         StaffRole
+  waiterOrders Order[]      @relation("OrderWaiter")
+  events       OrderEvent[] @relation("EventActor")
+
+  @@index([role, active])
+  @@map("staff")
+}
+
+model DiningZone {
+  id        String        @id @default(uuid()) @db.Uuid
+  name      String        @unique @db.VarChar(120)
+  active    Boolean       @default(true)
+  deletedAt DateTime?     @map("deleted_at") @db.Timestamptz(6)
+  tables    DiningTable[]
+
+  @@map("dining_zones")
+}
+
+model DiningTable {
+  id        String      @id @default(uuid()) @db.Uuid
+  zoneId    String?     @map("zone_id") @db.Uuid
+  code      String      @unique @db.VarChar(80)
+  capacity  Int?        @db.SmallInt
+  active    Boolean     @default(true)
+  deletedAt DateTime?   @map("deleted_at") @db.Timestamptz(6)
+  zone      DiningZone? @relation(fields: [zoneId], references: [id], onDelete: SetNull)
+  orders    Order[]
+
+  @@index([zoneId])
+  @@map("dining_tables")
+}
+
+model Order {
+  id             String       @id @default(uuid()) @db.Uuid
+  orderNo        BigInt       @unique @default(autoincrement()) @map("order_no")
+  tableId        String?      @map("table_id") @db.Uuid
+  waiterId       String?      @map("waiter_id") @db.Uuid
+  status         OrderStatus  @default(draft)
+  version        Int          @default(1)
+  idempotencyKey String?      @unique @map("idempotency_key") @db.VarChar(120)
+  notes          String?
+  createdAt      DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime     @updatedAt @map("updated_at") @db.Timestamptz(6)
+  submittedAt    DateTime?    @map("submitted_at") @db.Timestamptz(6)
+  closedAt       DateTime?    @map("closed_at") @db.Timestamptz(6)
+  subtotal       Decimal      @default(0) @db.Decimal(14, 2)
+  totalOverride  Decimal?     @map("total_override") @db.Decimal(14, 2)
+  table          DiningTable? @relation(fields: [tableId], references: [id], onDelete: SetNull)
+  waiter         Staff?       @relation("OrderWaiter", fields: [waiterId], references: [id], onDelete: Restrict)
+  items          OrderItem[]
+  events         OrderEvent[]
+
+  @@index([status, createdAt(sort: Desc)])
+  @@index([waiterId])
+  @@index([tableId, status])
+  @@map("orders")
+}
+
+model OrderItem {
+  id                  String          @id @default(uuid()) @db.Uuid
+  orderId             String          @map("order_id") @db.Uuid
+  menuItemId          String?         @map("menu_item_id") @db.Uuid
+  itemNameSnapshot    String          @map("item_name_snapshot") @db.VarChar(120)
+  unitPriceSnapshot   Decimal         @map("unit_price_snapshot") @db.Decimal(12, 2)
+  quantity            Decimal         @db.Decimal(9, 3)
+  roundNo             Int             @default(1) @map("round_no")
+  prepStation         String?         @map("prep_station") @db.VarChar(80)
+  status              OrderItemStatus @default(pending)
+  specialInstructions String?         @map("special_instructions")
+  version             Int             @default(1)
+  createdAt           DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt           DateTime        @updatedAt @map("updated_at") @db.Timestamptz(6)
+  order               Order           @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  menuItem            WeeklyMenuItem? @relation(fields: [menuItemId], references: [id], onDelete: SetNull)
+  events              OrderEvent[]
+
+  @@index([orderId])
+  @@index([prepStation, status, createdAt])
+  @@index([menuItemId])
+  @@map("order_items")
+}
+
+model OrderEvent {
+  id          BigInt     @id @default(autoincrement())
+  orderId     String     @map("order_id") @db.Uuid
+  orderItemId String?    @map("order_item_id") @db.Uuid
+  actorId     String?    @map("actor_id") @db.Uuid
+  eventType   String     @map("event_type") @db.VarChar(80)
+  fromStatus  String?    @map("from_status") @db.VarChar(40)
+  toStatus    String?    @map("to_status") @db.VarChar(40)
+  reason      String?
+  occurredAt  DateTime   @default(now()) @map("occurred_at") @db.Timestamptz(6)
+  metadata    Json       @default("{}")
+  order       Order      @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  orderItem   OrderItem? @relation(fields: [orderItemId], references: [id], onDelete: SetNull)
+  actor       Staff?     @relation("EventActor", fields: [actorId], references: [id], onDelete: SetNull)
+
+  @@index([orderId, occurredAt(sort: Desc)])
+  @@index([orderItemId, occurredAt(sort: Desc)])
+  @@map("order_events")
 }

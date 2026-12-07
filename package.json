@@ -3,15 +3,34 @@
   "private": true,
   "workspaces": [
     "apps/mobile",
-    "apps/api"
+    "apps/api",
+    "packages/contracts"
   ],
   "scripts": {
-    "mobile:start": "npm run start --workspace apps/mobile",
-    "mobile:android": "npm run android --workspace apps/mobile",
-    "mobile:ios": "npm run ios --workspace apps/mobile",
-    "api:start": "npm run start:dev --workspace apps/api",
-    "api:build": "npm run build --workspace apps/api",
-    "api:test": "npm run test --workspace apps/api",
+    "postinstall": "npm run contracts:build",
+    "contracts:build": "npm run build --workspace @hojaverde/contracts",
+    "mobile:start": "npm run contracts:build && powershell.exe -NoProfile -ExecutionPolicy Bypass -File apps\\mobile\\start-lan.ps1",
+    "mobile:android": "npm run contracts:build && powershell.exe -NoProfile -ExecutionPolicy Bypass -File apps\\mobile\\start-lan.ps1 -Android",
+    "mobile:ios": "npm run contracts:build && npm run ios --workspace apps/mobile",
+    "api:start": "npm run contracts:build && npm run start:dev --workspace apps/api",
+    "api:build": "npm run contracts:build && npm run build --workspace apps/api",
+    "api:test": "npm run contracts:build && npm run test --workspace apps/api",
+    "api:test:e2e": "npm run contracts:build && npm run test:e2e --workspace apps/api",
     "test": "npm run api:test"
-  }
+  },
+  "allowScripts": {
+    "@prisma/client@6.19.0": true,
+    "@prisma/engines@6.19.0": true,
+    "prisma@6.19.0": true
+  },
+  "dependencies": {
+    "expo": "^58.0.26",
+    "react": "19.3.0",
+    "react-native": "0.88.1"
+  },
+  "devDependencies": {
+    "@types/react": "~19.3.0",
+    "typescript": "~6.0.3"
+  },
+  "version": "1.0.0"
 }

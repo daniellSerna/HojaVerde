@@ -1,81 +1,54 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
-import { PrismaService } from '../database/prisma.service.js';
-import type {
-  CreateMenuItemInput,
-  UpdateMenuItemInput,
-} from './menu.schemas.js';
+import { Inject, Injectable, NotFoundException } from '@nestjs/common';
+import {
+  menuCategorySchema,
+  menuItemSchema,
+  publicMenuItemSchema,
+  type CreateMenuCategoryInput,
+  type CreateMenuItemInput,
+  type MenuDateQuery,
+  type UpdateMenuCategoryInput,
+  type UpdateMenuItemInput,
+} from '@hojaverde/contracts';
+import { MENU_REPOSITORY, type MenuRepository } from './menu.repository.js';
 
 @Injectable()
 export class MenuService {
-  constructor(private readonly prisma: PrismaService) {}
-
-  listAdmin() {
-    return this.prisma.weeklyMenuItem.findMany({
-      orderBy: [{ date: 'asc' }, { name: 'asc' }],
-    });
-  }
-
+  constructor(@Inject(MENU_REPOSITORY) private readonly repository: MenuRepository) {}
+  async listAdmin() { return (await this.repository.listAdmin()).map((item) => menuItemSchema.parse(item)); }
   async getAdmin(id: string) {
-    const item = await this.prisma.weeklyMenuItem.findUnique({ where: { id } });
-    if (!item) {
-      throw new NotFoundException('Menu item not found');
-    }
-    return item;
+    const item = await this.repository.get(id);
+    if (!item) throw new NotFoundException('Menu item not found');
+    return menuItemSchema.parse(item);
   }
-
-  create(input: CreateMenuItemInput) {
-    return this.prisma.weeklyMenuItem.create({
-      data: {
-        ...input,
-        date: this.toDatabaseDate(input.date),
-        available: input.available ?? false,
-      },
-    });
-  }
-
+  async create(input: CreateMenuItemInput) { return menuItemSchema.parse(await this.repository.create(input)); }
   async update(id: string, input: UpdateMenuItemInput) {
-    await this.ensureEditable(id);
-
-    return this.prisma.weeklyMenuItem.update({
-      where: { id },
-      data: {
-        ...input,
-        ...(input.date ? { date: this.toDatabaseDate(input.date) } : {}),
-      },
-    });
+    if ((await this.getAdmin(id)).deletedAt !== null) throw new NotFoundException('Menu item not found');
+    return menuItemSchema.parse(await this.repository.update(id, input));
   }
-
   async remove(id: string) {
-    await this.ensureEditable(id);
-
-    return this.prisma.weeklyMenuItem.update({
-      where: { id },
-      data: { available: false, deletedAt: new Date() },
-    });
+    await this.getAdmin(id);
+    return menuItemSchema.parse(await this.repository.remove(id));
   }
-
-  listPublic(date?: string) {
-    return this.prisma.weeklyMenuItem.findMany({
-      where: {
-        available: true,
-        deletedAt: null,
-        ...(date ? { date: this.toDatabaseDate(date) } : {}),
-      },
-      orderBy: [{ date: 'asc' }, { name: 'asc' }],
-    });
+  async listPublic(query: MenuDateQuery = {}) {
+    return (await this.repository.listPublic(query.date, query.categoryId)).map((item) =>
+      publicMenuItemSchema.parse(item),
+    );
   }
-
-  private async ensureEditable(id: string): Promise<void> {
-    const item = await this.prisma.weeklyMenuItem.findFirst({
-      where: { id, deletedAt: null },
-      select: { id: true },
-    });
-    if (!item) {
-      throw new NotFoundException('Menu item not found');
-    }
+  async getPublic(id: string) {
+    const item = (await this.repository.listPublic()).find((entry) => entry.id === id);
+    if (!item) throw new NotFoundException('Menu item not found');
+    return publicMenuItemSchema.parse(item);
   }
-
-  private toDatabaseDate(date: string): Date {
-    return new Date(`${date}T00:00:00.000Z`);
+  async listCategories(activeOnly = false) {
+    return (await this.repository.listCategories(activeOnly)).map((category) => menuCategorySchema.parse(category));
+  }
+  async createCategory(input: CreateMenuCategoryInput) {
+    return menuCategorySchema.parse(await this.repository.createCategory(input));
+  }
+  async updateCategory(id: string, input: UpdateMenuCategoryInput) {
+    return menuCategorySchema.parse(await this.repository.updateCategory(id, input));
+  }
+  async removeCategory(id: string) {
+    return menuCategorySchema.parse(await this.repository.removeCategory(id));
   }
 }

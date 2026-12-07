@@ -1,67 +1,73 @@
 import { NotFoundException } from '@nestjs/common';
+import type { CreateMenuItemInput } from '@hojaverde/contracts';
+import { mockMenuItems } from './menu.mock-data.js';
+import { MemoryMenuRepository } from './menu.repository.js';
 import { MenuService } from './menu.service.js';
 
+process.env.DATA_MODE = 'mock';
+
 describe('MenuService', () => {
-  const prisma = {
-    weeklyMenuItem: {
-      findMany: vi.fn(),
-      findUnique: vi.fn(),
-      findFirst: vi.fn(),
-      create: vi.fn(),
-      update: vi.fn(),
-    },
-  };
+  let repository: MemoryMenuRepository;
   let service: MenuService;
 
   beforeEach(() => {
-    vi.clearAllMocks();
-    service = new MenuService(prisma as never);
+    repository = new MemoryMenuRepository();
+    service = new MenuService(repository);
+  });
+
+  const menuInput: CreateMenuItemInput = {
+    name: 'Daily special',
+    cost: '5.25',
+    price: '12.50',
+    description: '',
+    available: true,
+    date: new Date().toISOString().slice(0, 10),
+  };
+
+  it('starts empty and stores cost independently from price', async () => {
+    expect(await service.listAdmin()).toEqual([]);
+    const item = await service.create(menuInput);
+
+    expect(item.cost).toBe('5.25');
+    expect(item.price).toBe('12.50');
+    const [publicItem] = await service.listPublic({ date: menuInput.date });
+    expect(publicItem).toMatchObject({
+      id: item.id,
+      price: '12.50',
+    });
+    expect(publicItem).not.toHaveProperty('cost');
+    expect(publicItem).not.toHaveProperty('createdAt');
+  });
+
+  it('serves the published mock dishes through the public menu contract', async () => {
+    const mockService = new MenuService(
+      new MemoryMenuRepository(mockMenuItems),
+    );
+
+    const dishes = await mockService.listPublic();
+
+    expect(dishes.map((dish) => dish.name)).toEqual(
+      expect.arrayContaining(['Arroz con pollo', 'Bandeja paisa']),
+    );
+    expect(dishes).toHaveLength(mockMenuItems.length);
+    expect(dishes.every((dish) => dish.available)).toBe(true);
+    expect(dishes[0]).not.toHaveProperty('cost');
   });
 
   it('creates new entries as unavailable drafts unless explicitly published', async () => {
-    prisma.weeklyMenuItem.create.mockResolvedValue({ id: 'item-1' });
-    await service.create({
-      name: 'Provided by administrator',
-      price: 12.5,
-      description: '',
-      date: '2026-11-23',
-    });
-
-    expect(prisma.weeklyMenuItem.create).toHaveBeenCalledWith({
-      data: expect.objectContaining({
-        available: false,
-        date: new Date('2026-11-23T00:00:00.000Z'),
-      }),
-    });
-  });
-
-  it('filters public results to available, non-deleted entries and an optional date', async () => {
-    prisma.weeklyMenuItem.findMany.mockResolvedValue([]);
-    await service.listPublic('2026-11-23');
-
-    expect(prisma.weeklyMenuItem.findMany).toHaveBeenCalledWith({
-      where: {
-        available: true,
-        deletedAt: null,
-        date: new Date('2026-11-23T00:00:00.000Z'),
-      },
-      orderBy: [{ date: 'asc' }, { name: 'asc' }],
-    });
+    const item = await service.create({ ...menuInput, available: undefined });
+    expect(item.available).toBe(false);
+    expect(await service.listPublic({ date: menuInput.date })).toEqual([]);
   });
 
   it('soft-deletes entries and prevents updating an already deleted entry', async () => {
-    prisma.weeklyMenuItem.findFirst.mockResolvedValue({ id: 'item-1' });
-    prisma.weeklyMenuItem.update.mockResolvedValue({ id: 'item-1' });
-    await service.remove('item-1');
+    const item = await service.create(menuInput);
+    const deleted = await service.remove(item.id);
 
-    expect(prisma.weeklyMenuItem.update).toHaveBeenCalledWith({
-      where: { id: 'item-1' },
-      data: { available: false, deletedAt: expect.any(Date) },
-    });
-
-    prisma.weeklyMenuItem.findFirst.mockResolvedValue(null);
-    await expect(service.update('deleted', { name: 'Hidden' })).rejects.toThrow(
-      NotFoundException,
-    );
+    expect(deleted.available).toBe(false);
+    expect(deleted.deletedAt).not.toBeNull();
+    await expect(
+      service.update(item.id, { name: 'Hidden' }),
+    ).rejects.toThrow(NotFoundException);
   });
 });

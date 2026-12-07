@@ -1,6 +1,11 @@
 # Nestjs specific
 /dist
+/packages/contracts/dist/
 /node_modules
+**/node_modules/
+**/dist/
+**/.expo/
+*.tsbuildinfo
 /build
 /tmp
 
